@@ -53,6 +53,12 @@
         <a href="{% url 'application_list' %}">Clear</a>
     </form>
 
+    {% if date_filter_errors %}
+        <div class="filter-feedback" role="status">
+            {% for error in date_filter_errors %}<p>{{ error }}</p>{% endfor %}
+        </div>
+    {% endif %}
+
     <div class="applications-grid">
     {% for job in applications %}
 

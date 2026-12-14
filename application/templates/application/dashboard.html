@@ -128,8 +128,23 @@
                 </div>
             </div>
 
-            <div class="dashboard-panel dashboard-upcoming-panel{% if not upcoming_reminders %} is-empty{% endif %}">
-                <h2>Upcoming Reminders</h2>
+            <div class="dashboard-panel dashboard-upcoming-panel{% if not upcoming_reminders and not overdue_reminders %} is-empty{% endif %}">
+                <h2>{% if overdue_reminders %}Reminders{% else %}Upcoming Reminders{% endif %}</h2>
+                {% if overdue_reminders %}
+                    <h3 class="reminder-section-heading reminder-overdue-heading">Overdue</h3>
+                    <div class="interview-list" data-overdue-reminders>
+                        {% for reminder in overdue_reminders %}
+                            <div class="interview-item">
+                                <div>
+                                    <strong>{{ reminder.title }}</strong>
+                                    <span>{{ reminder.application.company }} - {{ reminder.due_at }}</span>
+                                </div>
+                                <a class="view-link" href="{% url 'application_detail' reminder.application.pk %}?return_to={{ request.get_full_path|urlencode }}" aria-label="View {{ reminder.application.company }} application">View</a>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    <h3 class="reminder-section-heading">Upcoming</h3>
+                {% endif %}
                 <div class="interview-list">
                     {% for reminder in upcoming_reminders %}
                         <div class="interview-item">

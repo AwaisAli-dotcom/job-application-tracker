@@ -1,5 +1,6 @@
 import csv
 import logging
+import unicodedata
 from collections import Counter
 from datetime import date
 from urllib.parse import urlencode
@@ -134,8 +135,13 @@ def profile(request):
 
 def csv_safe(value):
     text = '' if value is None else str(value)
+    start = 0
+    while start < len(text) and (
+        text[start].isspace() or unicodedata.category(text[start]) in {'Cc', 'Cf'}
+    ):
+        start += 1
 
-    if text.startswith(('=', '+', '-', '@')):
+    if text[start:].startswith(('=', '+', '-', '@')):
         return f"'{text}"
 
     return text
@@ -330,16 +336,23 @@ def dashboard(request):
         for value, label in JobApplication.STATUS_CHOICES
     ]
     max_status_count = max([item['count'] for item in status_chart] + [1])
+    now = timezone.now()
     upcoming_interviews = Interview.objects.filter(
         user=request.user,
         application__user=request.user,
-        scheduled_at__gte=timezone.now()
+        scheduled_at__gte=now
     ).select_related('application').order_by('scheduled_at')[:5]
     upcoming_reminders = Reminder.objects.filter(
         user=request.user,
         application__user=request.user,
         completed=False,
-        due_at__gte=timezone.now()
+        due_at__gte=now
+    ).select_related('application').order_by('due_at')[:5]
+    overdue_reminders = Reminder.objects.filter(
+        user=request.user,
+        application__user=request.user,
+        completed=False,
+        due_at__lt=now,
     ).select_related('application').order_by('due_at')[:5]
     upcoming_deadlines = applications.filter(
         deadline__gte=timezone.localdate()
@@ -367,6 +380,7 @@ def dashboard(request):
             'max_status_count': max_status_count,
             'upcoming_interviews': upcoming_interviews,
             'upcoming_reminders': upcoming_reminders,
+            'overdue_reminders': overdue_reminders,
             'upcoming_deadlines': upcoming_deadlines,
         }
     )
@@ -417,8 +431,20 @@ def application_list(request):
     if selected_employment_type in valid_employment_types:
         applications = applications.filter(employment_type=selected_employment_type)
 
-    parsed_date_from = parse_date(date_from) if date_from else None
-    parsed_date_to = parse_date(date_to) if date_to else None
+    date_filter_errors = []
+    parsed_dates = []
+    for value, label in ((date_from, 'start'), (date_to, 'end')):
+        try:
+            parsed = parse_date(value) if value else None
+        except ValueError:
+            parsed = None
+        if value and parsed is None:
+            date_filter_errors.append(f'The {label} date is invalid and was ignored. Use a valid calendar date (YYYY-MM-DD).')
+        parsed_dates.append(parsed)
+    parsed_date_from, parsed_date_to = parsed_dates
+    if parsed_date_from and parsed_date_to and parsed_date_from > parsed_date_to:
+        date_filter_errors.append('The start date must be on or before the end date. No date range was applied.')
+        parsed_date_from = parsed_date_to = None
 
     if parsed_date_from:
         applications = applications.filter(application_date__gte=parsed_date_from)
@@ -447,6 +473,7 @@ def application_list(request):
             'selected_employment_type': selected_employment_type,
             'date_from': date_from,
             'date_to': date_to,
+            'date_filter_errors': date_filter_errors,
             'selected_sort': selected_sort,
             'status_choices': JobApplication.STATUS_CHOICES,
             'employment_type_choices': JobApplication.JOB_TYPE_CHOICES,

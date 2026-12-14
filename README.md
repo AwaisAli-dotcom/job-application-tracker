@@ -16,7 +16,7 @@ A private Django web app for tracking job applications from saved roles through 
 - Kanban board with secure drag-and-drop status updates and an accessible dropdown fallback
 - Status history timeline
 - Interview rounds with schedule, mode, interviewer, location/link, outcome, and notes
-- Private document uploads (up to 4 MB), document links, and in-app reminders
+- Private document uploads (up to 4 MiB total per save, including CV and cover letter together), document links, and in-app reminders with overdue visibility
 - Work mode, source, structured salary range, currency, and deadline fields
 - Friendly form validation and compact inline errors
 - Friendly 403, 404, and 500 pages

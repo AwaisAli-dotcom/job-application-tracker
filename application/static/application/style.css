@@ -2260,6 +2260,16 @@ h3 {
     padding: 14px 16px;
 }
 
+.reminder-section-heading {
+    margin: 14px 0 6px;
+    color: var(--color-muted);
+    font-size: 13px;
+}
+
+.reminder-overdue-heading {
+    color: var(--color-danger);
+}
+
 .dashboard-upcoming-panel.is-empty h2 {
     margin-bottom: 8px;
 }

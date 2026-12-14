@@ -827,6 +827,97 @@ class BrowserJourneys(unittest.TestCase):
         expect(self.page.locator('[name="job_title"]')).to_have_value('Engineer')
         expect(self.page.locator('[name="currency"]')).to_have_value('GBP')
 
+    def test_attachment_budget_blocks_oversize_and_recovers(self):
+        self.login_import_user()
+        self.page.goto('/add/')
+        company = f'Upload Budget {uuid4().hex[:6]}'
+        for field, value in {
+            'company': company, 'job_title': 'Developer', 'location': 'Vilnius',
+            'application_date': datetime.now(ZoneInfo('Europe/Vilnius')).date().isoformat(),
+        }.items():
+            self.page.locator(f'[name="{field}"]').fill(value)
+        form = self.page.locator('form[data-max-upload-bytes]')
+        budget = int(form.get_attribute('data-max-upload-bytes'))
+        cv = self.page.locator('[name="cv_file"]')
+        letter = self.page.locator('[name="cover_letter_file"]')
+
+        def pdf(name, size):
+            return {'name': name, 'mimeType': 'application/pdf', 'buffer': b'%PDF-' + b'x' * (size - 5)}
+
+        cv.set_input_files(pdf('cv.pdf', budget // 2))
+        letter.set_input_files(pdf('letter.pdf', budget // 2 + 1))
+        feedback = self.page.locator('[data-upload-feedback]')
+        expect(feedback).to_contain_text('4 MiB or less')
+        self.assertFalse(cv.evaluate('(input) => input.validity.valid'))
+        save_requests = []
+        self.page.on('request', lambda request: save_requests.append(request.url)
+                     if request.method == 'POST' and urlparse(request.url).path == '/add/' else None)
+        self.page.get_by_role('button', name='Save Application').click()
+        expect(self.page).to_have_url(re.compile(r'/add/$'))
+        self.assertEqual(save_requests, [])
+        expect(self.page.locator('[name="company"]')).to_have_value(company)
+        ARTIFACTS.mkdir(exist_ok=True)
+        self.page.screenshot(path=str(ARTIFACTS / 'upload-budget-feedback.png'), full_page=True)
+
+        letter.set_input_files(pdf('letter.pdf', budget // 2))
+        expect(feedback).to_be_hidden()
+        self.assertTrue(cv.evaluate('(input) => input.validity.valid'))
+        self.page.get_by_role('button', name='Save Application').click()
+        expect(self.page).to_have_url(re.compile(r'/applications/$'))
+        self.page.locator('.job-card').filter(has_text=company).get_by_role('link', name=re.compile('^View ')).click()
+        documents = self.page.locator('.activity-card').filter(has=self.page.get_by_role('heading', name='Documents'))
+        expect(documents).to_contain_text('CV - cv')
+        expect(documents).to_contain_text('Cover Letter - letter')
+
+        self.page.get_by_role('link', name='Add Document').click()
+        file_input = self.page.locator('[name="file"]')
+        file_input.set_input_files(pdf('too-large.pdf', budget + 1))
+        expect(self.page.locator('[data-upload-feedback]')).to_be_visible()
+        self.assertFalse(file_input.evaluate('(input) => input.validity.valid'))
+        file_input.set_input_files(pdf('small.pdf', 100))
+        expect(self.page.locator('[data-upload-feedback]')).to_be_hidden()
+        self.assertTrue(file_input.evaluate('(input) => input.validity.valid'))
+
+    def test_overdue_reminders_and_invalid_date_filters(self):
+        self.login_import_user()
+        company = f'Stabilization {uuid4().hex[:6]}'
+        detail_path = self.add_application(company)
+        now = datetime.now(ZoneInfo('Europe/Vilnius'))
+        for title, offset, completed in (
+            ('Overdue E2E follow-up', timedelta(hours=-1), False),
+            ('Upcoming E2E follow-up', timedelta(days=1), False),
+            ('Completed E2E follow-up', timedelta(days=-1), True),
+        ):
+            self.page.goto(detail_path)
+            self.page.get_by_role('link', name='Add Reminder').click()
+            self.page.locator('[name="title"]').fill(title)
+            self.page.locator('[name="due_at"]').fill((now + offset).strftime('%Y-%m-%dT%H:%M'))
+            if completed:
+                self.page.locator('[name="completed"]').check()
+            self.page.get_by_role('button', name='Save Reminder').click()
+        self.page.goto('/dashboard/')
+        panel = self.page.locator('.dashboard-upcoming-panel').filter(has=self.page.get_by_role('heading', name='Reminders', exact=True))
+        expect(panel.locator('[data-overdue-reminders]')).to_contain_text('Overdue E2E follow-up')
+        expect(panel).to_contain_text('Upcoming E2E follow-up')
+        expect(panel).not_to_contain_text('Completed E2E follow-up')
+        ARTIFACTS.mkdir(exist_ok=True)
+        self.page.screenshot(path=str(ARTIFACTS / 'overdue-reminders-desktop.png'), full_page=True)
+        self.page.set_viewport_size({'width': 390, 'height': 844})
+        expect(panel).to_contain_text('Overdue E2E follow-up')
+        self.assertFalse(self.page.evaluate('document.documentElement.scrollWidth > innerWidth'))
+        self.page.screenshot(path=str(ARTIFACTS / 'overdue-reminders-mobile.png'), full_page=True)
+        self.page.set_viewport_size({'width': 1440, 'height': 900})
+
+        self.page.goto('/applications/?date_from=2026-02-31&search=Stabilization&sort=company_az')
+        expect(self.page.locator('.filter-feedback')).to_contain_text('start date is invalid and was ignored')
+        expect(self.page.locator('.job-card').filter(has_text=company)).to_have_count(1)
+        self.page.locator('[name="date_from"]').fill(now.date().isoformat())
+        self.page.locator('[name="date_to"]').fill((now.date() - timedelta(days=1)).isoformat())
+        self.page.get_by_role('button', name='Search').click()
+        expect(self.page.locator('.filter-feedback')).to_contain_text('No date range was applied')
+        expect(self.page.locator('.job-card').filter(has_text=company)).to_have_count(1)
+        expect(self.page.locator('[name="sort"]')).to_have_value('company_az')
+
     def test_second_user_cannot_access_private_records(self):
         self.register()
         company = f'Private E2E {uuid4().hex[:6]}'
