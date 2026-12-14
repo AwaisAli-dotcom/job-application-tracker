@@ -1641,7 +1641,7 @@ class DocumentReminderTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Document files must be 4 MB or smaller.')
+        self.assertContains(response, 'Document files must be 4 MiB or smaller.')
 
     @override_settings(R2_STORAGE_ENABLED=True)
     def test_production_download_redirects_to_short_lived_storage_url(self):
@@ -2648,7 +2648,7 @@ class ApplicationEditorWorkflowTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Document files must be 4 MB or smaller.')
+        self.assertContains(response, 'Document files must be 4 MiB or smaller.')
         self.assertFalse(JobApplication.objects.filter(company='Oversized Upload Company').exists())
 
     def test_failed_second_upload_rolls_back_application_and_first_file(self):
@@ -3059,13 +3059,13 @@ class JobApplicationFormValidationTests(TestCase):
 
         response = self.client.get(reverse('application_create'))
 
-        self.assertContains(
-            response,
-            '<form method="POST" enctype="multipart/form-data" class="form-card application-editor-form">',
+        self.assertRegex(
+            response.content.decode(),
+            r'<form method="POST" enctype="multipart/form-data" class="form-card application-editor-form"[^>]*>',
         )
+        self.assertContains(response, f'data-max-upload-bytes="{MAX_DOCUMENT_FILE_SIZE}"')
         self.assertNotContains(response, 'novalidate')
-        self.assertContains(response, 'name="company"')
-        self.assertContains(response, 'required')
+        self.assertRegex(response.content.decode(), r'<input[^>]*name="company"[^>]*\brequired\b')
 
     def test_multiple_validation_errors_show_together(self):
         self.client.login(username='formuser', password='testpass123')

@@ -7,11 +7,12 @@
     <h1>{% if document %}Edit Document{% else %}Add Document{% endif %}</h1>
     <a class="back-link" href="{{ return_url }}">&larr; Back</a>
 
-    <form method="POST" enctype="multipart/form-data" class="form-card">
+    <form method="POST" enctype="multipart/form-data" class="form-card" data-max-upload-bytes="{{ form.max_total_size }}" data-upload-limit-message="{{ form.upload_limit_message }}">
         {% csrf_token %}
         <input type="hidden" name="return_to" value="{{ return_url }}">
         <p class="required-note"><span class="required-marker">*</span> Required fields</p>
         {% include 'application/_form_fields.html' %}
+        <p class="upload-limit-feedback" data-upload-feedback role="alert" hidden></p>
         <button type="submit">Save Document</button>
     </form>
 </div>

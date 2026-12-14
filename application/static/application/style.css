@@ -2459,6 +2459,14 @@ h3 {
     font-size: 12px;
 }
 
+.upload-limit-feedback,
+.filter-feedback {
+    grid-column: 1 / -1;
+    margin: 8px 0;
+    color: var(--color-danger);
+    font-size: 13px;
+}
+
 .more-details {
     overflow: hidden;
     background: #ffffff;

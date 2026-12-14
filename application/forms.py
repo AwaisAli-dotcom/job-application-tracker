@@ -12,6 +12,7 @@ from .models import (
     ApplicationDocument,
     Interview,
     JobApplication,
+    MAX_DOCUMENT_FILE_SIZE,
     Reminder,
     document_content_type,
     validate_document_file,
@@ -21,6 +22,7 @@ from .services.job_import import JobImportError, validate_job_url
 
 User = get_user_model()
 DOCUMENT_FILE_ACCEPT = '.pdf,.doc,.docx,.odt,.rtf,.txt,.png,.jpg,.jpeg'
+DOCUMENT_UPLOAD_LIMIT_MESSAGE = 'The total size of selected files must be 4 MiB or less.'
 
 
 def validate_http_url(value, message):
@@ -210,6 +212,9 @@ class JobImportForm(forms.Form):
 
 
 class ApplicationAttachmentsForm(forms.Form):
+    max_total_size = MAX_DOCUMENT_FILE_SIZE
+    upload_limit_message = DOCUMENT_UPLOAD_LIMIT_MESSAGE
+
     cv_file = forms.FileField(
         required=False,
         label='CV',
@@ -222,6 +227,12 @@ class ApplicationAttachmentsForm(forms.Form):
         validators=[validate_document_file],
         widget=forms.FileInput(attrs={'accept': DOCUMENT_FILE_ACCEPT}),
     )
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if sum(upload.size for upload in self.files.values()) > self.max_total_size:
+            raise forms.ValidationError(self.upload_limit_message)
+        return cleaned_data
 
     def uploaded_files(self):
         return [
@@ -268,6 +279,9 @@ class InterviewForm(forms.ModelForm):
 
 
 class ApplicationDocumentForm(forms.ModelForm):
+    max_total_size = MAX_DOCUMENT_FILE_SIZE
+    upload_limit_message = DOCUMENT_UPLOAD_LIMIT_MESSAGE
+
     class Meta:
         model = ApplicationDocument
         fields = [
@@ -282,7 +296,7 @@ class ApplicationDocumentForm(forms.ModelForm):
             'link': 'Document link (optional)',
         }
         help_texts = {
-            'file': 'PDF, Word, OpenDocument, RTF, text, PNG, or JPEG; maximum 4 MB.',
+            'file': 'PDF, Word, OpenDocument, RTF, text, PNG, or JPEG; maximum 4 MiB (4,194,304 bytes).',
         }
         widgets = {
             'file': forms.ClearableFileInput(

@@ -112,6 +112,44 @@ document.querySelectorAll('.account-menu').forEach(function (menu) {
     });
 });
 
+document.querySelectorAll('form[data-max-upload-bytes]').forEach(function (form) {
+    var inputs = Array.from(form.querySelectorAll('input[type="file"]'));
+    var feedback = form.querySelector('[data-upload-feedback]');
+    var maximum = Number(form.dataset.maxUploadBytes);
+
+    function validateUploadBudget() {
+        var total = inputs.reduce(function (size, input) {
+            return size + Array.from(input.files).reduce(function (sum, file) {
+                return sum + file.size;
+            }, 0);
+        }, 0);
+        var message = total > maximum ? form.dataset.uploadLimitMessage : '';
+        feedback.textContent = message;
+        feedback.hidden = !message;
+        inputs.forEach(function (input) {
+            input.setCustomValidity(input.files.length ? message : '');
+        });
+        return !message;
+    }
+
+    inputs.forEach(function (input) {
+        input.addEventListener('change', function () {
+            var oldError = form.querySelector('[data-upload-server-errors]');
+            if (oldError) {
+                oldError.remove();
+            }
+            validateUploadBudget();
+        });
+    });
+    form.addEventListener('submit', function (event) {
+        if (!validateUploadBudget()) {
+            event.preventDefault();
+            inputs.find(function (input) { return input.files.length; }).reportValidity();
+        }
+    });
+    validateUploadBudget();
+});
+
 document.querySelectorAll('[data-upload-zone]').forEach(function (zone) {
     var input = zone.querySelector('input[type="file"]');
     var filename = zone.querySelector('[data-file-name]');

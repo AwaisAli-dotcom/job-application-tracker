@@ -1,7 +1,8 @@
 from pathlib import Path
 from urllib.parse import urlsplit
 from uuid import uuid4
-from zipfile import BadZipFile, ZipFile
+from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
+from zlib import error as ZlibError
 
 from django.db import models
 from django.conf import settings
@@ -11,6 +12,9 @@ from django.utils import timezone
 
 
 MAX_DOCUMENT_FILE_SIZE = 4 * 1024 * 1024
+ODT_MIMETYPE = b'application/vnd.oasis.opendocument.text'
+MAX_ODT_ARCHIVE_ENTRIES = 1024
+MAX_ODT_UNCOMPRESSED_SIZE = 32 * 1024 * 1024
 DOCUMENT_CONTENT_TYPES = {
     '.doc': 'application/msword',
     '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -36,6 +40,29 @@ def document_upload_path(instance, filename):
     )
 
 
+def valid_odt_archive(archive):
+    entries = archive.infolist()
+    names = {entry.filename for entry in entries}
+    if len(entries) > MAX_ODT_ARCHIVE_ENTRIES or len(names) != len(entries):
+        return False
+    if sum(entry.file_size for entry in entries) > MAX_ODT_UNCOMPRESSED_SIZE:
+        return False
+    if any(
+        entry.flag_bits & 1
+        or entry.compress_type not in {ZIP_STORED, ZIP_DEFLATED}
+        or (entry.file_size > 1024 * 1024 and entry.file_size > max(1, entry.compress_size) * 200)
+        for entry in entries
+    ):
+        return False
+
+    mimetype = archive.getinfo('mimetype')
+    if mimetype.file_size != len(ODT_MIMETYPE):
+        return False
+    # Never decompress an entire user-controlled entry, even with forged metadata.
+    with archive.open(mimetype) as entry:
+        return entry.read(len(ODT_MIMETYPE) + 1) == ODT_MIMETYPE
+
+
 def validate_document_file(uploaded_file):
     extension = Path(uploaded_file.name).suffix.lower()
 
@@ -45,7 +72,7 @@ def validate_document_file(uploaded_file):
         )
 
     if uploaded_file.size > MAX_DOCUMENT_FILE_SIZE:
-        raise ValidationError('Document files must be 4 MB or smaller.')
+        raise ValidationError('Document files must be 4 MiB or smaller.')
 
     original_position = uploaded_file.tell() if hasattr(uploaded_file, 'tell') else 0
 
@@ -80,11 +107,8 @@ def validate_document_file(uploaded_file):
                             name.startswith('word/') for name in names
                         )
                     else:
-                        valid_content = 'mimetype' in names and (
-                            archive.read('mimetype')
-                            == b'application/vnd.oasis.opendocument.text'
-                        )
-            except (BadZipFile, KeyError):
+                        valid_content = valid_odt_archive(archive)
+            except (BadZipFile, KeyError, RuntimeError, NotImplementedError, OSError, EOFError, ValueError, ZlibError):
                 valid_content = False
 
         if not valid_content:
