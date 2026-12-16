@@ -1,4 +1,5 @@
 import logging
+from hashlib import sha256
 
 from django.db import transaction
 from django.db.models.signals import post_delete, pre_save
@@ -13,8 +14,9 @@ logger = logging.getLogger(__name__)
 def delete_stored_file(storage, name):
     try:
         storage.delete(name)
-    except Exception:
-        logger.exception('Could not delete stored application document %s.', name)
+    except Exception as error:
+        reference = sha256(name.encode()).hexdigest()[:12]
+        logger.error('Document storage cleanup failed. file_ref=%s error_type=%s', reference, type(error).__name__)
 
 
 @receiver(pre_save, sender=ApplicationDocument)

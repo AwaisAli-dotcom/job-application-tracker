@@ -23,6 +23,9 @@ from playwright.sync_api import expect, sync_playwright
 
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+from scripts.browser_safety import validate_browser_target
+
 ARTIFACTS = ROOT / '.e2e-artifacts'
 PASSWORD = f'E2eSafePass{secrets.token_urlsafe(12)}!'
 CHANGED_PASSWORD = f'ChangedE2ePass{secrets.token_urlsafe(12)}!'
@@ -33,15 +36,13 @@ class BrowserJourneys(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.external_url = os.getenv('E2E_BASE_URL', '').rstrip('/')
+        validate_browser_target(cls.external_url, ci=os.getenv('GITHUB_ACTIONS') == 'true')
         cls.temp_dir = tempfile.TemporaryDirectory(prefix='job-tracker-e2e-')
         cls.server = None
         cls.server_log = None
         cls.failed = False
 
         if cls.external_url:
-            host = urlparse(cls.external_url).hostname
-            if host not in {'127.0.0.1', 'localhost'} and os.getenv('E2E_ALLOW_EXTERNAL_WRITES') != '1':
-                raise RuntimeError('External E2E writes require E2E_ALLOW_EXTERNAL_WRITES=1.')
             cls.base_url = cls.external_url
         else:
             with socket.socket() as sock:
@@ -52,6 +53,8 @@ class BrowserJourneys(unittest.TestCase):
             env = os.environ.copy()
             env.update({
                 'DATABASE_URL': '',
+                'DJANGO_SETTINGS_MODULE': 'config.settings',
+                'JOB_TRACKER_ISOLATED_CHECKS': '1',
                 'DEBUG': 'True',
                 'SECRET_KEY': secrets.token_urlsafe(60),
                 'ALLOWED_HOSTS': '127.0.0.1,localhost',

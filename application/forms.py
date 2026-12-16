@@ -18,6 +18,7 @@ from .models import (
     validate_document_file,
 )
 from .services.job_import import JobImportError, validate_job_url
+from .signals import delete_stored_file
 
 
 User = get_user_model()
@@ -361,7 +362,7 @@ def create_uploaded_application_document(application, user, uploaded_file, docum
         document.save()
     except Exception:
         if document.file and document.file._committed:
-            document.file.storage.delete(document.file.name)
+            delete_stored_file(document.file.storage, document.file.name)
         raise
 
     return document

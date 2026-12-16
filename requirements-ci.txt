@@ -1,0 +1,7 @@
+-r requirements-dev.txt
+pip==26.3.1
+pip-audit==2.10.1
+# Patched audit-tool dependencies, isolated from the normal development venv.
+certifi==2026.11.20
+filelock==4.6.1
+msgpack==1.2.4

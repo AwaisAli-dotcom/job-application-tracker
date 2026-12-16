@@ -36,6 +36,7 @@ from .forms import (
 )
 from .throttling import consume_request_limit, limit_registration_requests
 from .services.job_import import JobImportError, MANUAL_MESSAGE, URL_MESSAGE, import_job_details
+from .signals import delete_stored_file
 
 
 ADVANCED_APPLICATION_FIELDS = (
@@ -252,7 +253,7 @@ def save_application_attachments(attachment_form, job, user, saved_documents):
 def delete_new_document_files(documents):
     for document in documents:
         if document.file:
-            document.file.storage.delete(document.file.name)
+            delete_stored_file(document.file.storage, document.file.name)
 
 
 @login_required

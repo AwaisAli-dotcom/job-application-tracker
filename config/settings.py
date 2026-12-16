@@ -21,7 +21,8 @@ from dotenv import load_dotenv
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
-load_dotenv(BASE_DIR / '.env')
+if os.getenv('JOB_TRACKER_ISOLATED_CHECKS') != '1':
+    load_dotenv(BASE_DIR / '.env')
 
 
 def env_bool(name, default=False):
@@ -277,14 +278,35 @@ else:
 LOGGING = {
     'version': 1,
     'disable_existing_loggers': False,
+    'formatters': {
+        'standard': {'format': '%(message)s'},
+        'safe': {
+            '()': 'application.logging_utils.SafeFormatter',
+            'fmt': '%(asctime)s %(levelname)s %(name)s %(message)s',
+            'datefmt': '%Y-%m-%dT%H:%M:%SZ',
+        },
+    },
     'handlers': {
         'console': {
             'class': 'logging.StreamHandler',
+            'formatter': 'safe' if not DEBUG or os.getenv('JOB_TRACKER_ISOLATED_CHECKS') == '1' else 'standard',
         },
     },
     'root': {
         'handlers': ['console'],
         'level': 'CRITICAL' if TESTING else os.getenv('LOG_LEVEL', 'INFO'),
+    },
+    'loggers': {
+        'django': {
+            'handlers': ['console'],
+            'level': 'CRITICAL' if TESTING else os.getenv('LOG_LEVEL', 'INFO'),
+            'propagate': False,
+        },
+        'django.db.backends': {'level': 'WARNING'},
+        'botocore': {'level': 'WARNING'},
+        'boto3': {'level': 'WARNING'},
+        's3transfer': {'level': 'WARNING'},
+        'urllib3': {'level': 'WARNING'},
     },
 }
 
