@@ -1,6 +1,11 @@
 # Job Application Tracker
 
+[![CI](https://github.com/AwaisAli-dotcom/job-application-tracker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AwaisAli-dotcom/job-application-tracker/actions/workflows/ci.yml)
+
 A private Django web app for tracking job applications from saved roles through interviews, offers, rejections, and withdrawals. Each user's applications and related records are protected by server-side ownership checks.
+
+See [Operations and maintenance](docs/OPERATIONS.md) for CI, dependency updates,
+deployment protection, service troubleshooting, backup/recovery and rollback.
 
 ## Features
 
@@ -131,6 +136,11 @@ not logged or stored.
 
 ## Local Setup
 
+Use Python **3.14** (the `.python-version` runtime target). CI also tests Python
+3.12. Runtime dependencies are pinned in `requirements.txt` and `constraints.txt`;
+development adds Playwright with `requirements-dev.txt` and `constraints-dev.txt`.
+No production database, storage or email credentials are needed locally.
+
 Create and activate a virtual environment:
 
 ```powershell
@@ -142,7 +152,10 @@ Install dependencies:
 
 ```powershell
 pip install -r requirements.txt
+python -m pip check
 ```
+
+On Linux/macOS, activate with `source .venv/bin/activate` instead.
 
 Create a local `.env` file using `.env.example`:
 
@@ -151,6 +164,8 @@ Copy-Item .env.example .env
 ```
 
 Set a real local `SECRET_KEY` in `.env`.
+Keep `DEBUG=True`, `DATABASE_URL` and R2 credentials blank, and the console email
+backend from the example. Never copy production credentials into a test environment.
 
 Run migrations:
 
@@ -189,16 +204,20 @@ http://127.0.0.1:8000/
 - `SECURE_HSTS_PRELOAD`: Whether the domain is eligible for browser preload lists.
 - `EMAIL_BACKEND`: SMTP or another production email backend when `DEBUG=False`.
 - `EMAIL_HOST`, `EMAIL_PORT`, `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `EMAIL_USE_TLS`: SMTP delivery settings.
+- `EMAIL_TIMEOUT`: SMTP timeout in seconds (default 10).
 - `DEFAULT_FROM_EMAIL`: Verified sender address for password-reset emails.
 - `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET_NAME`, `R2_ENDPOINT_URL`: Private production document storage.
 - `LOG_LEVEL`: Console logging level, such as `INFO` or `WARNING`.
 
 ## Running Tests
 
+These commands explicitly use a credential-free isolated profile, even if a local
+`.env` exists. They do not connect to Neon, R2 or Brevo:
+
 ```powershell
-python manage.py check
-python manage.py test
-python manage.py makemigrations --check --dry-run
+python manage.py check --settings=config.ci_settings
+python manage.py test --settings=config.ci_settings
+python manage.py makemigrations --check --dry-run --settings=config.ci_settings
 ```
 
 Browser tests use a separate temporary SQLite database and local server. They never use your normal `db.sqlite3`:
@@ -206,19 +225,39 @@ Browser tests use a separate temporary SQLite database and local server. They ne
 ```powershell
 pip install -r requirements-dev.txt
 python -m playwright install chromium
-python -m unittest discover -s tests/e2e -v
+python scripts/run_browser_tests.py
 ```
 
-Demo screenshots and failure traces/logs are saved in ignored `.e2e-artifacts/`.
-`E2E_BASE_URL` can point at another environment; writes to a non-local URL also require
-`E2E_ALLOW_EXTERNAL_WRITES=1`. Do not aim the test suite at production unless you
-deliberately want it to create and delete test accounts and records there.
+On Linux CI, install Chromium OS dependencies with
+`python -m playwright install --with-deps chromium`. Failure evidence and demo
+screenshots are saved in ignored `.e2e-artifacts/`; traces/console mail can include
+synthetic tokens, so keep them private. CI does not upload those artifacts.
+`E2E_BASE_URL` accepts loopback test servers only; CI always creates its own isolated
+server. Non-local browser writes are rejected, with no production override.
 
-For deployment review:
+For deployment-shaped configuration review without production credentials:
 
 ```powershell
-python manage.py check --deploy
+$env:CI_DEPLOYMENT_CHECK = '1'
+python manage.py check --deploy --fail-level WARNING --settings=config.ci_settings
+Remove-Item Env:CI_DEPLOYMENT_CHECK
 ```
+
+For the dependency audits, workflow lint and synthetic recovery drill, use the
+[local CI instructions](docs/OPERATIONS.md#local-equivalent). Install
+`requirements-ci.txt` into a separate `.venv-ci` if you need auditing tools.
+
+## Continuous integration
+
+GitHub Actions runs Django checks/tests on Python 3.12 and 3.14, migration drift,
+an isolated production-shaped check, Chromium journeys, dependency audits and
+workflow validation. Dependabot proposes weekly Python/Actions updates; nothing
+auto-merges. Review constraints and direct pins together when updating packages.
+
+**CI is not automatically a Vercel deployment gate.** The owner must configure
+protected-main required checks and, where available, Vercel Deployment Checks.
+See the [gating setup](docs/OPERATIONS.md#deployment-gating-owner-configuration-still-required).
+No external account settings are changed by the workflow.
 
 ## Production Notes
 
@@ -281,6 +320,11 @@ config/          Django project settings and URL configuration
 application/     Models, forms, views, tests, migrations, templates, and static CSS
 requirements.txt Python dependencies
 requirements-dev.txt Playwright browser-test dependencies
+requirements-ci.txt Isolated dependency-audit tooling
+constraints*.txt Verified runtime/browser transitive dependency pins
+scripts/         Audit, workflow lint, browser safety and synthetic recovery tools
+.github/         CI workflow and Dependabot configuration
+docs/OPERATIONS.md Maintenance, service recovery and release runbook
 .env.example     Safe environment variable template
 Procfile         Provider-neutral Gunicorn web process command
 vercel.json      Production build and migration command
