@@ -42,42 +42,83 @@ Test failures still fail CI and report exception type and source locations; full
 assertion/HTML payloads are suppressed because they can contain synthetic tokens.
 Reproduce locally for detailed failures. Do not disable checks to fix a red build.
 
-### Deployment gating: owner configuration still required
+### Branch and production deployment gates
 
-**Adding Actions alone does not stop Vercel deploying a pushed commit.** At the
-Phase 3 inspection, GitHub reported `main` unprotected. Repository files cannot
-activate account-level branch protection or Vercel Deployment Checks. No such
-settings were changed during this phase.
+With the owner's authorization, both account-level protections were configured
+on December 16, 2026, separately from the CI workflow in the repository:
 
-The simplest no-new-service policy is protected `main` with PR-only changes and
-the required **CI gate** check. For this public repository, branch protection is
-available on GitHub Free ([GitHub instructions](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule)).
+| Protection | Configuration |
+| --- | --- |
+| GitHub classic branch rule | Exact branch `main`; pull requests required. |
+| Required status check | **CI gate**, accepted from **GitHub Actions** (app ID 15368). |
+| Up-to-date requirement | Enabled: test against the latest base before merging. |
+| Peer approvals | Not required; no Code Owner or last-push approval requirement. The sole maintainer can merge their own passing PR. |
+| Administrator bypass | Disabled for normal pushes/merges; rules apply to administrators and bypass roles. No PR bypass list added. |
+| Force pushes / branch deletion | Both disallowed on `main`. |
+| Vercel Deployment Check | **CI gate**, GitHub provider, **blocking Production** promotion. Available and saved on this project's **Hobby** plan without an upgrade. |
 
-After the owner approves, configure:
+Inspect these in GitHub **Settings → Branches → main**, and Vercel **Settings →
+Build and Deployment → Deployment Checks**. In the Vercel GitHub check selector,
+enter a successful main commit SHA and enable **Show All Checks** to select the
+existing `CI gate`. The normal push/PR workflow needs no new notification action,
+API token or environment variable. These checks are separate from Vercel
+Authentication/Deployment Protection; the site's existing access controls remain
+unchanged.
 
-1. GitHub repository **Settings → Branches → Add branch protection rule** (or a
-   branch ruleset). Match `main` and activate the rule.
-2. Require a pull request before merging. A sole maintainer need not require an
-   impossible second reviewer; required CI remains essential.
-3. Require status checks before merging; select **CI gate** after its first run.
-   Require the branch to be up to date (the PR will be checked against current main).
-4. Apply the rule to administrators / disallow bypass. Keep force pushes and branch
-   deletion disabled. Verify that a deliberately failing **test PR**, not production,
-   cannot merge. Then make all subsequent changes through branches and PRs.
-5. In Vercel, review **Project → Settings → Deployment Checks → Add Checks → GitHub**.
-   If this is available on the current plan, require **CI gate**. Confirm automatic
-   production aliasing and the GitHub project link. This blocks domain promotion
-   until checks pass, rather than preventing a build. Do not buy a plan merely for
-   this portfolio project; protected-main PRs are the baseline.
-6. Confirm the selected check is for the deployment's exact commit, and verify a
-   failed check leaves the production domain on the previous deployment. Until
-   verified in those dashboards, report gating as **not enforced**.
+Preview limitation observed during verification: its build currently fails closed
+because `EMAIL_HOST`, `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD` are incomplete.
+Do not copy production SMTP credentials into previews. A future preview-only
+console-email/isolated-service configuration needs owner approval. The optional
+Vercel preview status is not the required `CI gate`; browser CI runs against its
+own isolated local server, and production retains its separate configured email.
 
-See [Vercel GitHub Deployment Checks](https://vercel.com/docs/deployment-checks).
-Force-promote/manual deployments and rule bypasses can circumvent these policies;
-keep those actions exceptional. This phase preserves the existing Git deployment
-and `vercel.json`: production builds migrate first, then collect static files.
-Preview builds skip migrations. A migration failure aborts the production build.
+#### Every future change
+
+1. Update local main without rewriting history: `git switch main`, then
+   `git pull --ff-only origin main`.
+2. Create a named branch, such as `git switch -c fix/short-description`.
+3. Implement, run relevant isolated tests, review the diff and commit on that branch.
+4. Push the branch with `git push -u origin HEAD` and open a PR targeting `main`.
+5. Wait for **CI gate** to pass. If main advances, merge `origin/main` into the
+   branch, resolve conflicts and push normally so CI runs again. Do not force-push.
+   A missing, pending or failed required check blocks merging.
+6. Review the final diff and merge the PR normally. No second person's approval is
+   needed; do not bypass the checks or edit protection settings to merge early.
+7. The main push runs CI again for the merged commit. Vercel builds in parallel,
+   but its blocking check must pass for that exact production commit before the
+   production domain is promoted. The previous working deployment remains live
+   while promotion waits. Confirm the new deployment is **Ready / Current**, its
+   commit matches main, and read-only public smoke checks pass.
+8. Synchronize local main with `git pull --ff-only origin main`. Branch cleanup is
+   optional; never delete or reset main.
+
+`vercel.json` is unchanged: production builds migrate first and then collect
+static files; previews skip migrations. The promotion gate is **not a database
+transaction or migration rollback**. Future schema changes still need review for
+compatibility with the currently live version before a build applies them.
+
+#### Safe protection verification and limits
+
+Use a documentation-only branch and PR, not deliberately broken application code.
+Inspect the PR's disabled merge action while **CI gate** is pending, then merge
+only after it passes. On the resulting production deployment, observe the check
+pending/holding promotion and subsequently passing for the exact merged SHA.
+Do not test force-push/deletion protections with destructive Git operations or
+manufacture a failed production deployment. Follow the PR path even for this
+verification; do not push directly to main.
+
+GitHub Free enforces this rule because the repository is public; making it private
+requires checking plan eligibility again. This Hobby project exposes GitHub
+Deployment Checks for free; no subscription was purchased. Normal build/usage
+quotas still apply, and a passing gate does not guarantee external service health.
+If native deployment checks become unavailable, keep the protected-main PR gate
+as the free baseline and do not replace it with an unreviewed deployment service.
+
+An owner can still deliberately edit repository rules or use Vercel **Force
+Promote**/manual deployment overrides. Neither protection is an immutable barrier
+against the account owner. Keep overrides exceptional and separately authorized;
+never treat them as the routine release path. See [GitHub branch rules](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule)
+and [Vercel Deployment Checks](https://vercel.com/docs/deployment-checks).
 
 ### Local equivalent
 

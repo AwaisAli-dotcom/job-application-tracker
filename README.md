@@ -254,10 +254,12 @@ an isolated production-shaped check, Chromium journeys, dependency audits and
 workflow validation. Dependabot proposes weekly Python/Actions updates; nothing
 auto-merges. Review parent and transitive pins together when updating packages.
 
-**CI is not automatically a Vercel deployment gate.** The owner must configure
-protected-main required checks and, where available, Vercel Deployment Checks.
-See the [gating setup](docs/OPERATIONS.md#deployment-gating-owner-configuration-still-required).
-No external account settings are changed by the workflow.
+**Main is protected:** changes require an up-to-date pull request and a passing
+`CI gate` from GitHub Actions, including for administrators. Peer approval is not
+required for the sole maintainer. A blocking Vercel GitHub check also requires
+`CI gate` before production promotion on the current Hobby plan.
+See the [branch and deployment workflow](docs/OPERATIONS.md#branch-and-production-deployment-gates).
+Use feature branches and PRs; do not push directly to main or bypass the gates.
 
 ## Production Notes
 
