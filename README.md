@@ -137,7 +137,7 @@ not logged or stored.
 ## Local Setup
 
 Use Python **3.14** (the `.python-version` runtime target). CI also tests Python
-3.12. Runtime dependencies are pinned in `requirements.txt` and `constraints.txt`;
+3.12. All runtime dependencies are pinned directly in the Vercel-compatible `requirements.txt`;
 development adds Playwright with `requirements-dev.txt` and `constraints-dev.txt`.
 No production database, storage or email credentials are needed locally.
 
@@ -252,7 +252,7 @@ For the dependency audits, workflow lint and synthetic recovery drill, use the
 GitHub Actions runs Django checks/tests on Python 3.12 and 3.14, migration drift,
 an isolated production-shaped check, Chromium journeys, dependency audits and
 workflow validation. Dependabot proposes weekly Python/Actions updates; nothing
-auto-merges. Review constraints and direct pins together when updating packages.
+auto-merges. Review parent and transitive pins together when updating packages.
 
 **CI is not automatically a Vercel deployment gate.** The owner must configure
 protected-main required checks and, where available, Vercel Deployment Checks.
@@ -321,7 +321,7 @@ application/     Models, forms, views, tests, migrations, templates, and static 
 requirements.txt Python dependencies
 requirements-dev.txt Playwright browser-test dependencies
 requirements-ci.txt Isolated dependency-audit tooling
-constraints*.txt Verified runtime/browser transitive dependency pins
+constraints-dev.txt Verified Playwright transitive dependency pins
 scripts/         Audit, workflow lint, browser safety and synthetic recovery tools
 .github/         CI workflow and Dependabot configuration
 docs/OPERATIONS.md Maintenance, service recovery and release runbook

@@ -118,15 +118,22 @@ Keep pip and the existing requirements approach:
 
 | File | Purpose |
 | --- | --- |
-| `requirements.txt` / `constraints.txt` | Pinned runtime roots and transitive versions. |
+| `requirements.txt` | Flat manifest containing pinned runtime roots and transitive versions, compatible with the Vercel build parser. |
 | `requirements-dev.txt` / `constraints-dev.txt` | Same runtime plus pinned Playwright and its dependencies. |
 | `requirements-ci.txt` | Development plus pip-audit and patched audit-tool dependencies. Use a separate CI venv. |
 
-The constraints improve repeatability; they are not a hash-locked supply-chain
+The pins improve repeatability; they are not a hash-locked supply-chain
 guarantee. Audit-tool transitives may change within their declared compatibility
 ranges. Cached packages are still subject to the pinned requirements, not trusted
 simply because a cache exists. Chromium must be reinstalled after a Playwright pin
 changes.
+
+Keep the runtime manifest flat: Vercel CLI 69.2.0 failed before dependency installation
+when it tried to resolve `-c constraints.txt`. Runtime pins now live directly in
+`requirements.txt`; the separate runtime constraints file is no longer needed.
+The audit script rejects runtime includes/unpinned entries and verifies that the
+manifest lists the complete installed runtime dependency graph. Development-only
+includes and `constraints-dev.txt` remain supported by pip.
 
 Dependabot checks Python and GitHub Actions weekly on Monday, groups ordinary
 minor/patch maintenance and security updates separately, and limits open PRs.

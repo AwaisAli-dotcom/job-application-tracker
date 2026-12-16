@@ -17,12 +17,20 @@ def roots(path):
     result = []
     for line in path.read_text().splitlines():
         line = line.strip()
-        if not line or line.startswith(('#', '-c ')):
+        if not line or line.startswith('#'):
+            continue
+        if path.name == 'requirements.txt' and line.startswith('-'):
+            raise RuntimeError('Vercel runtime requirements must be flat; do not use -r/-c includes or pip options.')
+        if line.startswith('-c '):
             continue
         if line.startswith('-r '):
             result.extend(roots(path.parent / line[3:]))
         else:
             requirement = Requirement(line)
+            if path.name == 'requirements.txt':
+                pins = list(requirement.specifier)
+                if requirement.url or requirement.marker or len(pins) != 1 or pins[0].operator != '==' or '*' in pins[0].version:
+                    raise RuntimeError('Pin each runtime dependency to one exact version for reproducible Vercel builds.')
             if requirement.marker is None or requirement.marker.evaluate():
                 result.append(requirement)
     return result
@@ -37,12 +45,12 @@ def installed_graph(path):
         selected = extras.setdefault(name, set())
         selected.update(requirement.extras)
         state = frozenset(selected)
-        if processed.get(name) == state:
-            continue
-        processed[name] = state
         package = distribution(name)
         if requirement.specifier and not requirement.specifier.contains(package.version):
             raise RuntimeError(f'Installed {name} does not match the project requirement.')
+        if processed.get(name) == state:
+            continue
+        processed[name] = state
         versions[name] = package.version
         for value in package.requires or []:
             child = Requirement(value)
@@ -56,6 +64,9 @@ def main():
     parser.add_argument('scope', choices=['runtime', 'development', 'ci'])
     arguments = parser.parse_args()
     runtime = installed_graph(ROOT / 'requirements.txt')
+    declared = {canonicalize_name(requirement.name) for requirement in roots(ROOT / 'requirements.txt')}
+    if set(runtime) != declared:
+        raise RuntimeError('List every runtime transitive dependency in the flat requirements.txt manifest.')
     versions = runtime
     if arguments.scope in {'development', 'ci'}:
         development = installed_graph(ROOT / 'requirements-dev.txt')
