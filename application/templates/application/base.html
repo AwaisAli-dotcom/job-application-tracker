@@ -49,6 +49,8 @@
             </span>
         </a>
 
+        <button class="sidebar-close" type="button" aria-label="Close navigation" data-nav-close hidden>&times;</button>
+
         <a class="sidebar-primary-action" href="{% url 'application_create' %}" {% if request.resolver_match.url_name == 'application_create' %}aria-current="page"{% endif %}>
             <span aria-hidden="true">+</span> Add Application
         </a>
@@ -73,7 +75,7 @@
         </nav>
     </aside>
 
-    <button class="nav-overlay" type="button" aria-label="Close navigation" data-nav-overlay hidden></button>
+    <button class="nav-overlay" type="button" aria-label="Close navigation" tabindex="-1" aria-hidden="true" data-nav-overlay hidden></button>
     <div class="app-workspace">
 {% else %}
     <header class="site-header">

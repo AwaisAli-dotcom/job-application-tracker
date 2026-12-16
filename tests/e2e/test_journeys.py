@@ -362,7 +362,7 @@ class BrowserJourneys(unittest.TestCase):
         expect(self.page.locator('[name="search"]')).to_have_value('')
 
         with self.page.expect_download() as csv_download:
-            self.page.get_by_role('link', name='Export CSV').click()
+            self.page.get_by_role('link', name='Export all applications').click()
         self.assertTrue(csv_download.value.suggested_filename.endswith('.csv'))
         self.page.goto('/dashboard/')
         expect(self.page.get_by_role('heading', name='Dashboard')).to_be_visible()
@@ -918,6 +918,248 @@ class BrowserJourneys(unittest.TestCase):
         expect(self.page.locator('.job-card').filter(has_text=company)).to_have_count(1)
         expect(self.page.locator('[name="sort"]')).to_have_value('company_az')
 
+    def test_mobile_drawer_keyboard_focus_and_resize(self):
+        self.login_import_user()
+        self.page.set_viewport_size({'width': 390, 'height': 844})
+        self.page.emulate_media(reduced_motion='reduce')
+        self.page.goto('/dashboard/')
+        toggle = self.page.locator('[data-nav-toggle]')
+        sidebar = self.page.locator('#app-sidebar')
+        primary = sidebar.locator('.sidebar-primary-action')
+        toggle.focus()
+        self.page.keyboard.press('Enter')
+        expect(primary).to_be_focused()
+        expect(sidebar).to_have_attribute('role', 'dialog')
+        expect(sidebar).to_have_attribute('aria-modal', 'true')
+        expect(self.page.locator('.app-workspace')).to_have_attribute('inert', '')
+        expect(self.page.locator('.app-topbar')).to_have_attribute('inert', '')
+        self.page.locator('#main-content').evaluate('(element) => element.focus()')
+        expect(primary).to_be_focused()
+        controls = sidebar.locator('a[href], button:not([hidden])')
+        controls.first.focus()
+        self.page.keyboard.press('Shift+Tab')
+        expect(controls.last).to_be_focused()
+        self.page.keyboard.press('Tab')
+        expect(controls.first).to_be_focused()
+        for key in ('Tab', 'Shift+Tab'):
+            for _ in range(10):
+                self.page.keyboard.press(key)
+                self.assertTrue(sidebar.evaluate('(element) => element.contains(document.activeElement)'))
+        self.page.keyboard.press('Escape')
+        expect(toggle).to_be_focused()
+        expect(sidebar).to_have_attribute('inert', '')
+        expect(self.page.locator('.app-workspace')).not_to_have_attribute('inert', '')
+        toggle.click()
+        sidebar.get_by_role('button', name='Close navigation').click()
+        expect(toggle).to_be_focused()
+        toggle.click()
+        self.page.locator('[data-nav-overlay]').click(position={'x': 380, 'y': 400})
+        expect(toggle).to_be_focused()
+        toggle.click()
+        sidebar.locator('[data-nav-close]').focus()
+        self.page.set_viewport_size({'width': 1440, 'height': 900})
+        expect(sidebar).not_to_have_attribute('aria-modal', 'true')
+        expect(sidebar).not_to_have_attribute('role', 'dialog')
+        expect(sidebar).not_to_have_attribute('inert', '')
+        expect(self.page.locator('.app-workspace')).not_to_have_attribute('inert', '')
+        expect(sidebar.locator('[data-nav-close]')).to_be_hidden()
+        primary.focus()
+        self.page.set_viewport_size({'width': 320, 'height': 256})
+        expect(toggle).to_be_focused()
+        toggle.click()
+        sidebar.get_by_role('link', name='Interviews', exact=True).focus()
+        self.assertTrue(sidebar.evaluate('(element) => element.scrollHeight > element.clientHeight'))
+        self.assertTrue(sidebar.evaluate('(element) => document.activeElement.getBoundingClientRect().bottom <= element.getBoundingClientRect().bottom'))
+        self.page.keyboard.press('Escape')
+        expect(toggle).to_be_focused()
+
+    def test_kanban_pending_errors_and_saved_status_recovery(self):
+        self.login_import_user()
+        company = f'Kanban Recovery {uuid4().hex[:6]}'
+        self.add_application(company)
+        self.page.goto('/applications/kanban/')
+        card = self.page.locator('.kanban-card').filter(has_text=company)
+        select = card.locator('select')
+        update_url = card.get_attribute('data-update-url')
+        state_url = card.get_attribute('data-status-url')
+        feedback = card.locator('[data-kanban-feedback]')
+        pending = []
+        alerts = []
+        self.page.on('dialog', lambda dialog: (alerts.append(dialog.message), dialog.dismiss()))
+        self.page.route(f'**{update_url}', lambda route: pending.append(route))
+        select.focus()
+        select.select_option('interview')
+        expect(feedback).to_contain_text('Updating status')
+        expect(select).to_be_disabled()
+        expect(card).to_have_attribute('draggable', 'false')
+        self.assertEqual(card.evaluate('(element) => element.closest(".kanban-column").dataset.status'), 'saved')
+        card.locator('form').evaluate('(form) => form.requestSubmit()')
+        self.assertEqual(len(pending), 1)
+        response = pending[0].fetch()
+        pending[0].fulfill(response=response)
+        expect(card.locator('.status-badge')).to_have_text('Interview')
+        expect(feedback).to_have_text('Moved to Interview.')
+        expect(select).to_be_enabled()
+        expect(select).to_be_focused()
+        self.page.unroute(f'**{update_url}')
+
+        self.page.route(f'**{update_url}', lambda route: route.fulfill(
+            status=503, content_type='application/json', body=json.dumps({'error': 'Please try again.'}),
+        ))
+        select.select_option('offer')
+        expect(feedback).to_contain_text('Saved status: Interview.')
+        expect(select).to_have_value('interview')
+        expect(select).to_be_enabled()
+        self.page.unroute(f'**{update_url}')
+
+        def save_then_lose_response(route):
+            response = route.fetch()
+            self.assertEqual(response.status, 200)
+            route.abort('failed')
+
+        self.page.route(f'**{update_url}', save_then_lose_response)
+        select.select_option('offer')
+        expect(feedback).to_contain_text('Saved status: Offer.')
+        expect(card.locator('.status-badge')).to_have_text('Offer')
+        self.page.unroute(f'**{update_url}')
+        self.page.route(f'**{update_url}', lambda route: route.abort('failed'))
+        self.page.route(f'**{state_url}', lambda route: route.abort('failed'))
+        select.select_option('rejected')
+        expect(feedback).to_contain_text('Saved status could not be confirmed')
+        expect(select).to_be_disabled()
+        retry = card.get_by_role('button', name='Check saved status')
+        expect(retry).to_be_enabled()
+        self.page.unroute(f'**{update_url}')
+        self.page.unroute(f'**{state_url}')
+        retry.click()
+        expect(select).to_be_enabled()
+        expect(select).to_have_value('offer')
+        expect(retry).to_be_hidden()
+        card.locator('h3').drag_to(self.page.locator('.kanban-column[data-status="applied"] .kanban-column-header'))
+        expect(feedback).to_have_text('Moved to Applied.')
+        self.assertEqual(card.evaluate('(element) => element.closest(".kanban-column").dataset.status'), 'applied')
+        for column in self.page.locator('.kanban-column').all():
+            expect(column.locator('.kanban-column-header span')).to_have_text(str(column.locator('.kanban-card').count()))
+            self.assertEqual(column.locator('.kanban-empty').count(), int(column.locator('.kanban-card').count() == 0))
+        self.assertEqual(alerts, [])
+        no_script = self.browser.new_context(
+            base_url=self.base_url, storage_state=self.context.storage_state(), java_script_enabled=False,
+        )
+        try:
+            fallback = no_script.new_page()
+            fallback.goto('/applications/kanban/')
+            fallback_card = fallback.locator('.kanban-card').filter(has_text=company)
+            fallback_card.locator('select').select_option('technical_test')
+            fallback_card.get_by_role('button', name='Update status').click()
+            expect(fallback_card.locator('.status-badge')).to_have_text('Technical Test')
+        finally:
+            no_script.close()
+
+    def test_accessibility_reflow_metrics_filters_and_visuals(self):
+        self.login_import_user()
+        self.add_application('Phase 2 Review', include_documents=True, include_more_details=True)
+        folder = ARTIFACTS / 'phase2-after'
+        folder.mkdir(exist_ok=True, parents=True)
+        for path, name in (
+            ('/dashboard/', 'dashboard-desktop'), ('/applications/', 'applications'),
+            ('/add/', 'application-add'), ('/applications/kanban/', 'kanban'),
+        ):
+            self.page.goto(path)
+            self.page.screenshot(path=str(folder / f'{name}.png'), full_page=True)
+            if path == '/add/':
+                self.page.get_by_text('More details', exact=True).click()
+                self.page.evaluate('''() => {
+                    document.activeElement.blur();
+                    window.scrollTo(0, 0);
+                    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                }''')
+                self.page.screenshot(path=str(folder / 'application-expanded.png'), full_page=True)
+
+        self.page.goto('/dashboard/')
+        summary = self.page.locator('.metric-definitions summary')
+        summary.focus()
+        self.page.keyboard.press('Enter')
+        expect(self.page.locator('.metric-definitions dd')).to_have_count(9)
+        expect(self.page.get_by_text('Applications currently at Interview or Technical Test, not the number of interview appointments.')).to_be_visible()
+        self.assertNotEqual(summary.evaluate('(element) => getComputedStyle(element).outlineStyle'), 'none')
+        self.page.keyboard.press('Enter')
+        expect(self.page.locator('.metric-definitions')).not_to_have_attribute('open', '')
+
+        for width, height in ((1440, 900), (720, 450), (390, 844), (320, 256)):
+            self.page.set_viewport_size({'width': width, 'height': height})
+            for path in ('/dashboard/', '/applications/', '/add/', '/accounts/profile/', '/applications/kanban/'):
+                self.page.goto(path)
+                self.assertFalse(self.page.evaluate('document.documentElement.scrollWidth > innerWidth'), f'Reflow overflow: {path} at {width}px')
+                if path == '/add/':
+                    self.page.get_by_text('More details', exact=True).click()
+                    self.assertFalse(self.page.evaluate('document.documentElement.scrollWidth > innerWidth'))
+        self.page.set_viewport_size({'width': 390, 'height': 844})
+        self.page.goto('/dashboard/')
+        self.page.screenshot(path=str(folder / 'dashboard-mobile.png'), full_page=True)
+        self.page.locator('[data-nav-toggle]').click()
+        expect(self.page.locator('#app-sidebar')).to_have_css('transform', 'matrix(1, 0, 0, 1, 0, 0)')
+        self.page.screenshot(path=str(folder / 'navigation-mobile.png'), full_page=True)
+        self.page.keyboard.press('Escape')
+        self.page.emulate_media(reduced_motion='reduce')
+        self.page.locator('[data-nav-toggle]').click()
+        duration = self.page.locator('#app-sidebar').evaluate('(element) => parseFloat(getComputedStyle(element).transitionDuration)')
+        self.assertLessEqual(duration, 0.001)
+        self.page.keyboard.press('Escape')
+        self.page.set_viewport_size({'width': 1440, 'height': 900})
+        self.page.goto('/applications/')
+        expect(self.page.get_by_label('Application date from')).to_have_attribute('id', 'filter-date-from')
+        expect(self.page.get_by_label('Application date to')).to_have_attribute('id', 'filter-date-to')
+        expect(self.page.get_by_role('link', name='Export all applications')).to_be_visible()
+
+        def contrast(selector, property_name='color', minimum=4.5):
+            colors = self.page.locator(selector).first.evaluate('''(element, propertyName) => {
+                let background = element;
+                while (background.parentElement && getComputedStyle(background).backgroundColor === 'rgba(0, 0, 0, 0)') {
+                    background = background.parentElement;
+                }
+                return [getComputedStyle(element)[propertyName], getComputedStyle(background).backgroundColor];
+            }''', property_name)
+
+            def luminance(color):
+                rgb = [float(number) / 255 for number in re.findall(r'[\d.]+', color)[:3]]
+                linear = [value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4 for value in rgb]
+                return sum(value * weight for value, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+            light, dark = sorted(map(luminance, colors), reverse=True)
+            ratio = (light + 0.05) / (dark + 0.05)
+            self.assertGreaterEqual(ratio, minimum, f'Contrast below {minimum}: {selector}: {ratio:.2f}')
+
+        for selector in ('.status-badge', '.job-card p', '.secondary-button', '.add-button'):
+            contrast(selector)
+        self.page.goto('/add/')
+        for field in ('company', 'job_title', 'location', 'application_date'):
+            self.assertTrue(self.page.locator(f'[name="{field}"]').evaluate('(element) => element.required'))
+        # Django omits redundant HTML required on a select with no empty option.
+        expect(self.page.locator('[name="status"]')).to_have_value('saved')
+        self.assertFalse(self.page.locator('[name="status"]').evaluate('(element) => Array.from(element.options).some(option => option.value === "")'))
+        for selector in ('.form-field label', '.upload-help', '.required-marker'):
+            contrast(selector)
+        contrast('[name="company"]', 'borderTopColor', 3)
+        self.page.locator('[name="company"]').focus()
+        contrast('[name="company"]', 'outlineColor', 3)
+        self.page.locator('[name="company"]').fill('   ')
+        self.page.locator('[name="job_title"]').fill('Developer')
+        self.page.locator('[name="location"]').fill('Vilnius')
+        self.page.locator('[name="job_url"]').fill('not a url')
+        now = datetime.now(ZoneInfo('Europe/Vilnius'))
+        self.page.locator('[name="application_date"]').fill((now.date() + timedelta(days=1)).isoformat())
+        self.page.get_by_role('button', name='Save Application').click()
+        date = self.page.locator('[name="application_date"]')
+        expect(date).to_have_attribute('aria-invalid', 'true')
+        errors = date.get_attribute('aria-describedby').split()
+        self.assertTrue(errors)
+        self.assertTrue(all(self.page.locator(f'#{identifier}').count() for identifier in errors))
+        date.fill(now.date().isoformat())
+        expect(date).not_to_have_attribute('aria-invalid', 'true')
+        expect(self.page.get_by_text('Application date cannot be in the future.', exact=True)).to_have_count(0)
+        expect(self.page.get_by_text('Company name is required.', exact=True)).to_be_visible()
+        expect(self.page.get_by_text('Enter a valid job URL.', exact=True)).to_be_visible()
+
     def test_second_user_cannot_access_private_records(self):
         self.register()
         company = f'Private E2E {uuid4().hex[:6]}'
@@ -964,6 +1206,7 @@ class BrowserJourneys(unittest.TestCase):
             f'/edit/{app_id}/',
             f'/delete/{app_id}/',
             f'/applications/{app_id}/interviews/add/',
+            f'/applications/{app_id}/status/current/',
             reminder_href,
             interview_href,
             document_href,
@@ -988,7 +1231,7 @@ class BrowserJourneys(unittest.TestCase):
         self.assertEqual(response.status, 404)
         self.page.goto('/applications/')
         with self.page.expect_download() as export_download:
-            self.page.get_by_role('link', name='Export CSV').click()
+            self.page.get_by_role('link', name='Export all applications').click()
         self.assertNotIn(company, Path(export_download.value.path()).read_text(encoding='utf-8'))
 
 

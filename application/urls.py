@@ -15,6 +15,7 @@ urlpatterns = [
     path('applications/kanban/', views.kanban_board, name='kanban_board'),
     path('applications/<int:pk>/', views.application_detail, name='application_detail'),
     path('applications/<int:pk>/status/', views.update_application_status, name='application_status_update'),
+    path('applications/<int:pk>/status/current/', views.application_status_state, name='application_status_state'),
     path('applications/<int:application_pk>/interviews/add/', views.interview_create, name='interview_create'),
     path('applications/<int:application_pk>/documents/add/', views.document_create, name='document_create'),
     path('applications/<int:application_pk>/reminders/add/', views.reminder_create, name='reminder_create'),

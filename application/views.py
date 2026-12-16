@@ -19,7 +19,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 from django.utils.http import url_has_allowed_host_and_scheme
-from django.views.decorators.http import require_http_methods, require_POST
+from django.views.decorators.http import require_GET, require_http_methods, require_POST
 from django.views.decorators.csrf import requires_csrf_token
 
 from .models import ApplicationDocument, Interview, JobApplication, Reminder, StatusHistory
@@ -891,9 +891,10 @@ def kanban_board(request):
 
 @login_required
 @require_POST
+@transaction.atomic
 def update_application_status(request, pk):
     job = get_object_or_404(
-        JobApplication,
+        JobApplication.objects.select_for_update(),
         pk=pk,
         user=request.user
     )
@@ -933,6 +934,15 @@ def update_application_status(request, pk):
 
     messages.success(request, 'Application status updated.')
     return redirect('kanban_board')
+
+
+@login_required
+@require_GET
+def application_status_state(request, pk):
+    job = get_object_or_404(JobApplication, pk=pk, user=request.user)
+    response = JsonResponse({'ok': True, 'status': job.status, 'status_label': job.get_status_display()})
+    response['Cache-Control'] = 'private, no-store'
+    return response
 
 
 @login_required

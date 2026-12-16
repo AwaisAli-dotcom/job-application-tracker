@@ -1,12 +1,14 @@
 {% extends 'application/base.html' %}
+{% load static %}
 
 {% block title %}Kanban Board{% endblock %}
 
 {% block content %}
 <div class="container kanban-container">
     <h1>Kanban Board</h1>
+    <p class="sr-only" data-kanban-announcement role="status" aria-live="polite" aria-atomic="true"></p>
 
-    <div class="kanban-board">
+    <div class="kanban-board" role="region" aria-label="Application pipeline" tabindex="0">
         {% for column in columns %}
             <section class="kanban-column" data-status="{{ column.value }}">
                 <div class="kanban-column-header">
@@ -16,7 +18,7 @@
 
                 <div class="kanban-card-list">
                     {% for job in column.applications %}
-                        <article class="kanban-card" draggable="true" data-update-url="{% url 'application_status_update' job.pk %}">
+                        <article class="kanban-card" draggable="true" data-saved-status="{{ job.status }}" data-update-url="{% url 'application_status_update' job.pk %}" data-status-url="{% url 'application_status_state' job.pk %}">
                             <div class="job-card-header">
                                 <h3>{{ job.company }}</h3>
                                 <span class="status-badge status-{{ job.status }}">{{ job.get_status_display }}</span>
@@ -36,7 +38,7 @@
                                 {% csrf_token %}
                                 <label>
                                     <span class="sr-only">Change status for {{ job.company }}</span>
-                                    <select name="status" onchange="this.form.submit()">
+                                    <select name="status" onchange="this.form.requestSubmit()" aria-describedby="kanban-feedback-{{ job.pk }}">
                                         {% for value, label in status_choices %}
                                             <option value="{{ value }}" {% if job.status == value %}selected{% endif %}>
                                                 {{ label }}
@@ -44,7 +46,10 @@
                                         {% endfor %}
                                     </select>
                                 </label>
+                                <noscript><button type="submit">Update status</button></noscript>
                             </form>
+                            <p class="kanban-feedback" id="kanban-feedback-{{ job.pk }}" data-kanban-feedback hidden></p>
+                            <button type="button" class="secondary-button" data-kanban-retry hidden>Check saved status</button>
 
                             <div class="card-actions">
                                 <a class="view-link" href="{% url 'application_detail' job.pk %}?return_to={{ request.get_full_path|urlencode }}" aria-label="View {{ job.company }} application for {{ job.job_title }}">View</a>
@@ -62,80 +67,5 @@
 {% endblock %}
 
 {% block scripts %}
-<script>
-    var draggedCard = null;
-
-    document.querySelectorAll('.kanban-card').forEach(function (card) {
-        card.addEventListener('dragstart', function () {
-            draggedCard = card;
-            card.classList.add('is-dragging');
-        });
-
-        card.addEventListener('dragend', function () {
-            card.classList.remove('is-dragging');
-        });
-    });
-
-    document.querySelectorAll('.kanban-column').forEach(function (column) {
-        column.addEventListener('dragover', function (event) {
-            event.preventDefault();
-        });
-
-        column.addEventListener('drop', function () {
-            if (!draggedCard) {
-                return;
-            }
-
-            var newStatus = column.dataset.status;
-            var select = draggedCard.querySelector('select[name="status"]');
-
-            if (select.value === newStatus) {
-                return;
-            }
-
-            column.querySelector('.kanban-card-list').appendChild(draggedCard);
-            updateStatus(draggedCard, newStatus, select);
-        });
-    });
-
-    function updateStatus(card, status, select) {
-        var csrfToken = card.querySelector('input[name="csrfmiddlewaretoken"]').value;
-        var formData = new FormData();
-        formData.append('status', status);
-
-        fetch(card.dataset.updateUrl, {
-            method: 'POST',
-            headers: {
-                'X-CSRFToken': csrfToken,
-                'X-Requested-With': 'XMLHttpRequest'
-            },
-            body: formData
-        })
-        .then(function (response) {
-            if (!response.ok) {
-                throw new Error('Status update failed.');
-            }
-
-            return response.json();
-        })
-        .then(function (data) {
-            select.value = data.status;
-            var badge = card.querySelector('.status-badge');
-            badge.textContent = data.status_label;
-            badge.className = 'status-badge status-' + data.status;
-            updateColumnCounts();
-        })
-        .catch(function () {
-            window.alert('The status could not be updated. The board will reload with the saved status.');
-            window.location.reload();
-        });
-    }
-
-    function updateColumnCounts() {
-        document.querySelectorAll('.kanban-column').forEach(function (column) {
-            var count = column.querySelectorAll('.kanban-card').length;
-            column.querySelector('.kanban-column-header span').textContent = count;
-        });
-    }
-</script>
+<script src="{% static 'application/kanban.js' %}" defer></script>
 {% endblock %}

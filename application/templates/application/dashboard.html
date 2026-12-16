@@ -23,18 +23,18 @@
                 <strong>{{ active_count }}</strong>
             </div>
             <div class="metric-card">
-                <span>Interviews</span>
+                <span>Interview stage</span>
                 <strong>{{ interviews_count }}</strong>
             </div>
             <div class="metric-card">
-                <span>Offers</span>
+                <span>Offers received</span>
                 <strong>{{ offers_count }}</strong>
             </div>
         </section>
 
         <section class="dashboard-secondary-analytics" aria-label="Secondary analytics">
             <div>
-                <span>Applied this month</span>
+                <span>Submitted this month</span>
                 <strong>{{ applied_this_month }}</strong>
             </div>
             <div>
@@ -54,6 +54,21 @@
                 <strong>{{ offer_rate }}%</strong>
             </div>
         </section>
+
+        <details class="metric-definitions">
+            <summary>How these metrics work</summary>
+            <dl>
+                <div><dt>Total Applications</dt><dd>All your applications, including Saved.</dd></div>
+                <div><dt>Active Applications</dt><dd>Applications currently Saved, Applied, Interview, Technical Test or Offer.</dd></div>
+                <div><dt>Interview stage</dt><dd>Applications currently at Interview or Technical Test, not the number of interview appointments.</dd></div>
+                <div><dt>Offers received</dt><dd>Submitted applications currently at Offer or recorded as reaching Offer in status history.</dd></div>
+                <div><dt>Submitted this month</dt><dd>Submitted applications whose application date falls in the current month in Europe/Vilnius time.</dd></div>
+                <div><dt>Submitted</dt><dd>All applications whose current status is not Saved.</dd></div>
+                <div><dt>Response rate</dt><dd>Submitted applications that reached Interview, Technical Test, Offer or Rejected, or have an interview record, divided by submitted applications.</dd></div>
+                <div><dt>Interview rate</dt><dd>Submitted applications that reached Interview or Technical Test, or have an interview record, divided by submitted applications.</dd></div>
+                <div><dt>Offer rate</dt><dd>Offers received divided by submitted applications. All rates are rounded to whole percentages and are zero when there are no submitted applications.</dd></div>
+            </dl>
+        </details>
 
         <section class="dashboard-grid">
             <div class="dashboard-panel">
