@@ -65,6 +65,13 @@ API token or environment variable. These checks are separate from Vercel
 Authentication/Deployment Protection; the site's existing access controls remain
 unchanged.
 
+Preview limitation observed during verification: its build currently fails closed
+because `EMAIL_HOST`, `EMAIL_HOST_USER` and `EMAIL_HOST_PASSWORD` are incomplete.
+Do not copy production SMTP credentials into previews. A future preview-only
+console-email/isolated-service configuration needs owner approval. The optional
+Vercel preview status is not the required `CI gate`; browser CI runs against its
+own isolated local server, and production retains its separate configured email.
+
 #### Every future change
 
 1. Update local main without rewriting history: `git switch main`, then
