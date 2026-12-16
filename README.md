@@ -23,6 +23,38 @@ A private Django web app for tracking job applications from saved roles through 
 - Automated Django and Playwright browser tests for the main user journeys and ownership checks
 - Public sitemap and robots.txt, public search metadata, and noindex metadata on private pages
 
+## Dashboard metric definitions
+
+All metrics include only the signed-in user's records. "Submitted" means the
+current status is anything other than Saved; moving a record back to Saved removes
+it from submitted counts and rate denominators. Definitions are also available
+under "How these metrics work" on the dashboard.
+
+| Metric | Definition |
+| --- | --- |
+| Total Applications | All applications, including Saved. |
+| Active Applications | Current status is Saved, Applied, Interview, Technical Test or Offer. |
+| Interview stage | Current status is Interview or Technical Test; counts applications, not appointments. |
+| Offers received | Submitted applications currently at Offer or with an Offer status-history entry. |
+| Submitted this month | Submitted applications with an application date in the current Europe/Vilnius calendar month. |
+| Submitted | All applications whose current status is not Saved. |
+| Response rate | Submitted applications with a current/historical Interview, Technical Test, Offer or Rejected status, or any interview record, divided by Submitted. |
+| Interview rate | Submitted applications with a current/historical Interview or Technical Test status, or any interview record, divided by Submitted. |
+| Offer rate | Offers received divided by Submitted. |
+
+Rates count each application once, are rounded to whole percentages, and are zero
+when Submitted is zero. History refers to changes recorded by the normal edit and
+Kanban workflows; it is not an immutable record of every administrative change.
+The monthly chart includes Saved records, groups by application date and displays
+the last six calendar months. Recent Activity lists the five most recently updated
+application records; editing a related interview or reminder does not necessarily
+update the parent application's timestamp.
+
+CSV export always includes **all** the user's applications, regardless of current
+list filters. Kanban confirms changes with the server before moving a card. After
+an interrupted request it reads the saved status; if that cannot be confirmed, the
+card stays locked until "Check saved status" succeeds.
+
 ## Tech Stack
 
 - Python
